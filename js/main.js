@@ -15,98 +15,71 @@
   const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('vis'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
   $$('.sobe').forEach((e) => io.observe(e));
 
-  // HERO: vidro canelado. As caneluras (as mesmas da coluna da logo) deformam a foto e se abrem.
-  const pilhas = $$('.pilha');
-  const texto = (i) => pilhas.forEach((p) => [...p.children].forEach((c, k) => c.classList.toggle('on', k === i)));
-  const cv = $('.palco canvas');
-  const FOTOS = [['img/h1.webp', .47], ['img/h2.webp', .52], ['img/h3.webp', .5]];
-  const gl = cv.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'low-power' });
-  if (gl) {
-    const VS = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
-    const FS = `precision highp float;
-uniform vec2 R;uniform float F,L,P,O,T,N;uniform sampler2D A,B;uniform vec2 Ia,Ib;
-float mir(float x){x=mod(x,2.);return x>1.?2.-x:x;}
-float lum(vec3 c){return dot(c,vec3(.32,.56,.12));}
-float foto(sampler2D S,vec2 I,vec2 q){return lum(texture2D(S,vec2(mir(q.x/I.x+I.y),clamp((q.y-N)/(1.-N),0.,1.))).rgb);}
-void main(){
- vec2 f=gl_FragCoord.xy;float y=1.-f.y/R.y;
- float cx=f.x-R.x*.5;
- float cel=floor(cx/F),u=fract(cx/F)-.5;
- float mid=(cel+.5)*F, d=abs(mid)/(R.x*.5);
- float lado=smoothstep(L-.03,L+.05,d);
- // onda de lâminas: fecha das bordas para o centro e abre do centro para as bordas
- float fe=smoothstep(d*-.6+.4,d*-.6+.62,P*1.1)*(1.-smoothstep(.55+d*.4,.78+d*.4,P*1.1+.02));
- float intro=1.-smoothstep(d*.5,d*.5+.5,O);
- float a=max(lado,max(fe,intro));
- float curva=u*(1.+2.6*u*u*4.);
- float des=curva*F*3.2*a;
- vec2 q=vec2((cx+des-u*F*a*.4)/(R.y*(1.-N)),y);
- float m=smoothstep(.46,.56,P);
- float va=foto(A,Ia,q),vb=foto(B,Ib,q),v=mix(va,vb,m);
- v=smoothstep(.02,.95,v);
- v=mix(v,.46,lado*(.35+.35*smoothstep(L,1.,d)));
- vec3 c=mix(vec3(.031,.063,.133),vec3(.90,.93,.965),v);
- float esc=mix(1.,.34,lado);
- c=mix(vec3(.031,.063,.133),c,esc);
- // relevo de cada canelura e filete de ouro na aresta
- float som=1.-a*.42*smoothstep(.12,.5,abs(u));
- c*=som;
- float br=smoothstep(.20,.0,abs(u+.24))*a*.10*(.75+.25*sin(T*.5+cel*.55));
- c+=br*vec3(.75,.85,1.);
- float ar=smoothstep(1.6/F,.0,.5-abs(u))*a;
- c=mix(c,vec3(.81,.663,.298),ar*(.34+.26*sin(T*.45+cel*.5)));
- gl_FragColor=vec4(c,1.);}`;
-    const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; };
-    const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr);
-    if (gl.getProgramParameter(pr, gl.LINK_STATUS)) {
-      gl.useProgram(pr);
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-      const lp = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp, 2, gl.FLOAT, false, 0, 0);
-      const U = {}; ['R', 'F', 'L', 'P', 'O', 'T', 'N', 'A', 'B', 'Ia', 'Ib'].forEach((k) => U[k] = gl.getUniformLocation(pr, k));
-      gl.uniform1i(U.A, 0); gl.uniform1i(U.B, 1);
-      const tex = []; let W = 0, H = 0, estreito = false;
-      const mede = () => {
-        const r = cv.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
-        estreito = innerWidth <= 760; W = cv.width = Math.round(r.width * dpr); H = cv.height = Math.round(r.height * dpr); gl.viewport(0, 0, W, H);
-        const n = estreito ? 14 : Math.max(24, Math.round(r.width / 46 / 2) * 2);   // número par: uma aresta no eixo, simétrico
-        gl.uniform2f(U.R, W, H); gl.uniform1f(U.N, Math.min(.12, (estreito ? 34 : 58) / r.height)); gl.uniform1f(U.F, W / n);
-        // no computador o centro nítido acompanha a altura do palco; no celular sobram 2 lâminas de cada lado
-        gl.uniform1f(U.L, estreito ? .72 : Math.min(.62 * innerHeight, .42 * innerWidth) / r.width);
-      };
-      const carrega = ([u, c]) => new Promise((ok, er) => { const im = new Image(); im.onload = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, im); [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]].forEach(([k, v]) => gl.texParameteri(gl.TEXTURE_2D, k, v)); ok({ t, r: im.width / im.height, c }); }; im.onerror = er; im.src = u; });
-      const desenha = (i, j, P, O, T) => {
-        const a = tex[i], b = tex[j] || a;
-        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, a.t); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, b.t);
-        gl.uniform2f(U.Ia, a.r, a.c); gl.uniform2f(U.Ib, b.r, b.c); gl.uniform1f(U.P, P); gl.uniform1f(U.O, O); gl.uniform1f(U.T, T);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-      };
-      let i = 0, visivel = true, t0 = 0, troca = 0, ult = 0, sujo = true;
-      const INTRO = 1500, DUR = 1700, PAUSA = 5200;
-      const quadro = (t) => {
-        requestAnimationFrame(quadro);
-        if (!visivel || document.hidden) { if (troca) troca += t - ult; ult = t; return; }
-        if (!t0) { t0 = t; troca = t + INTRO + PAUSA - 900; }
-        const O = Math.min(1, (t - t0) / INTRO), oe = O * (2 - O);
-        const pronto = tex.length === FOTOS.length;
-        let P = Math.max(0, Math.min(1, (t - troca) / DUR)); if (!pronto) { P = 0; if (t > troca) troca = t; }
-        const j = (i + 1) % FOTOS.length;
-        if (P > .3 && quadro.txt !== j) { quadro.txt = j; texto(j); }
-        const move = O < 1 || P > 0;
-        // parado: no celular não redesenha; no computador a luz das arestas anda a ~20 quadros por segundo
-        if (move || sujo || (!estreito && t - ult > 50)) { desenha(i, j, P, oe, t / 1000); ult = t; sujo = false; }
-        else if (estreito) ult = t;
-        if (P >= 1) { i = j; troca = t + PAUSA; sujo = true; }
-      };
-      carrega(FOTOS[0]).then(async (x) => {
-        tex.push(x); mede(); desenha(0, 0, 0, calmo ? 1 : 0, 0); cv.classList.add('ok'); $('.poster').style.visibility = 'hidden';
-        let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { mede(); sujo = true; if (calmo) desenha(0, 0, 0, 1, 0); }, 60); });
-        cv.addEventListener('webglcontextlost', () => { cv.classList.remove('ok'); $('.poster').style.visibility = ''; });
-        if (calmo) return;
-        new IntersectionObserver((e) => { visivel = e[0].isIntersecting; sujo = true; }).observe(cv);
-        requestAnimationFrame(quadro);
-        for (const f of FOTOS.slice(1)) tex.push(await carrega(f));
-      }).catch(() => {});
-    }
+  // HERO: o marca-texto passa no que importa, o juridiquês some e as palavras marcadas formam a frase
+  const cenas = $$('.cena'), bts = $$('.assuntos button');
+  const EASE = 'cubic-bezier(.16,.84,.32,1)', MOLA = 'cubic-bezier(.5,.02,.12,1)';
+  const parte = (el) => {   // cada palavra vira um <i>, sem mexer nos espaços
+    [...el.childNodes].forEach((n) => {
+      if (n.nodeType !== 3) return parte(n);
+      const f = document.createDocumentFragment();
+      n.data.split(/([ \n]+)/).forEach((g) => {
+        if (!g) return; if (/^\s+$/.test(g)) return f.append(' ');
+        const ws = g.split('\u00a0'), cx = ws.length > 1 ? document.createElement('span') : f; if (cx !== f) { cx.className = 'junto'; f.append(cx); }
+        ws.forEach((w, k) => { if (k) cx.append(' '); const i = document.createElement('i'); i.textContent = w; cx.append(i); });
+      });
+      n.replaceWith(f);
+    });
+  };
+  const C = cenas.map((c) => {
+    const jur = $('.jur', c), cla = $('.cla', c); parte(jur); parte(cla);
+    return { c, jur, cla, faixa: $('.cla>span', c), marcas: $$('b', jur), fica: $$('b i', jur), some: $$('i', jur).filter((i) => !i.closest('b')), pal: $$('i', cla) };
+  });
+  let atual = 0, vez = 0, visivel = true, anim = [];
+  const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+  const A = (el, k, o) => { const a = el.animate(k, { fill: 'both', easing: EASE, ...o }); anim.push(a); return a; };
+  const mostra = (i) => {
+    anim.forEach((a) => a.cancel()); anim = [];
+    C.forEach((x, k) => { x.c.classList.toggle('on', k === i); x.c.classList.remove('fim'); });
+    bts.forEach((b, k) => { b.setAttribute('aria-pressed', k === i); b.classList.remove('anda'); });
+    atual = i;
+  };
+  const toca = async (i, ler, segue) => {
+    const eu = ++vez, x = C[i], vivo = () => eu === vez;
+    mostra(i);
+    const LER = ler, MARCA = 330, TOTAL = LER + x.marcas.length * MARCA + 1000 + 3600;
+    if (segue) { bts[i].style.setProperty('--d', TOTAL + 'ms'); void bts[i].offsetWidth; bts[i].classList.add('anda'); }
+    if (LER > 700) A(x.jur, [{ opacity: 0 }, { opacity: 1 }], { duration: 380 });
+    await espera(LER); if (!vivo()) return;
+    x.marcas.forEach((m, k) => A(m, [{ backgroundSize: '0 100%' }, { backgroundSize: '100% 100%' }], { duration: MARCA + 60, delay: k * MARCA, easing: 'cubic-bezier(.45,.1,.3,1)' }));
+    await espera(x.marcas.length * MARCA + 60); if (!vivo()) return;
+    x.some.forEach((w, k) => A(w, [{ opacity: 1 }, { opacity: 0 }], { duration: 300, delay: (k * 53) % 170, easing: 'linear' }));
+    await espera(190); if (!vivo()) return;
+    const de = x.fica.map((w) => w.getBoundingClientRect()), pa = x.pal.map((w) => w.getBoundingClientRect());
+    const s = parseFloat(getComputedStyle(x.jur).fontSize) / parseFloat(getComputedStyle(x.cla).fontSize);
+    x.fica.forEach((w) => A(w, [{ opacity: 0 }, { opacity: 0 }], { duration: 1 }));
+    x.marcas.forEach((m) => A(m, [{ backgroundColor: 'transparent', backgroundSize: '100% 100%', backgroundPosition: '100% 50%' }, { backgroundSize: '0 100%', backgroundPosition: '100% 50%' }], { duration: 320 }));
+    A(x.cla, [{ opacity: 1 }, { opacity: 1 }], { duration: 1 });
+    A(x.faixa, [{ backgroundSize: '0 34%' }, { backgroundSize: '100% 34%' }], { duration: 560, delay: 900, easing: 'cubic-bezier(.45,.1,.3,1)' });
+    // primeiro as palavras se juntam em tamanho de texto, depois a frase inteira cresce: assim nenhuma passa por cima da outra
+    const cx = (Math.min(...pa.map((r) => r.left)) + Math.max(...pa.map((r) => r.right))) / 2, cy = (Math.min(...pa.map((r) => r.top)) + Math.max(...pa.map((r) => r.bottom))) / 2;
+    x.pal.forEach((w, k) => {
+      const a = de[k], b = pa[k];
+      A(w, [{ transform: `translate(${a.left - b.left}px,${a.top + a.height / 2 - b.top - b.height / 2}px) scale(${s})`, easing: MOLA }, { offset: .5, transform: `translate(${(cx - b.left) * (1 - s)}px,${(cy - b.top - b.height / 2) * (1 - s)}px) scale(${s})`, easing: MOLA }, { transform: 'none' }], { duration: 1050, easing: 'linear' });
+      A(w, [{ opacity: 1 }, { opacity: .12, offset: .4 }, { opacity: .12, offset: .6 }, { opacity: 1 }], { duration: 500, easing: 'linear' });
+    });
+    await espera(1520); if (!vivo()) return;
+    x.c.classList.add('fim'); anim.forEach((a) => a.cancel()); anim = [];
+    if (!segue) return;
+    await espera(Math.max(0, TOTAL - LER - x.marcas.length * MARCA - 1770)); if (!vivo()) return;
+    while (!visivel || document.hidden) { await espera(400); if (!vivo()) return; }
+    await A(x.cla, [{ opacity: 1 }, { opacity: 0 }], { duration: 240 }).finished.catch(() => {}); if (!vivo()) return;
+    toca((i + 1) % C.length, 1500, true);
+  };
+  bts.forEach((b, k) => b.addEventListener('click', () => { if (calmo) { mostra(k); C[k].c.classList.add('fim'); } else toca(k, 900, false); }));
+  if (calmo) C[0].c.classList.add('fim');
+  else {
+    new IntersectionObserver((e) => { visivel = e[0].isIntersecting; }).observe($('.cenas'));
+    Promise.race([document.fonts.load('400 30px Marcellus'), espera(1200)]).then(() => toca(0, 420, true));
   }
 
   // dicionário
